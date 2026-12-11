@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#101827">
+  <title>HEILOS QR Studio</title>
+  <meta name="description" content="Generate and print QR-coded inventory labels from Excel spreadsheets.">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrious/4.0.2/qrious.min.js"></script>
+  <style>
+    :root{--bg:#f3f5f9;--panel:#fff;--ink:#172033;--muted:#687386;--accent:#d5a642;--line:#e3e8ef;--navy:#101827;--danger:#c0392b;--success:#18794e}
+    *{box-sizing:border-box}body{margin:0;font-family:Inter,"Segoe UI",Arial,sans-serif;color:var(--ink);background:var(--bg)}
+    header{background:var(--navy);color:white;padding:22px 6%;border-bottom:3px solid var(--accent)}
+    .brand{display:flex;align-items:center;gap:12px;font-size:21px;font-weight:800;letter-spacing:.4px}
+    .brand-mark{display:grid;place-items:center;width:38px;height:38px;border:1px solid var(--accent);border-radius:10px;color:var(--accent);font-size:22px}
+    .brand small{display:block;margin-top:3px;color:#b9c2d0;font-size:10px;font-weight:500;letter-spacing:2px}
+    main{width:min(1050px,92%);margin:38px auto 60px}.intro{margin-bottom:25px}.intro h1{margin:0 0 8px;font-size:clamp(27px,4vw,36px)}
+    .intro p{margin:0;color:var(--muted);line-height:1.6}.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:25px;box-shadow:0 8px 28px rgba(20,35,60,.05);margin-bottom:22px}
+    .panel h2{margin:0 0 8px;font-size:19px}.hint{color:var(--muted);font-size:13px;line-height:1.6;margin:0 0 18px}
+    .upload-area{border:2px dashed #cbd4e0;border-radius:12px;padding:27px 18px;text-align:center;background:#fafbfd}.upload-area input{display:block;max-width:100%;margin:14px auto 0}
+    button{border:0;border-radius:9px;padding:12px 19px;font-size:14px;font-weight:700;cursor:pointer;transition:.2s ease}button:disabled{opacity:.5;cursor:not-allowed}
+    .primary{background:var(--accent);color:#171717}.primary:hover:not(:disabled){background:#e2b958;transform:translateY(-1px)}.secondary{background:#edf1f6;color:var(--ink)}
+    .actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}.status{display:none;margin-top:16px;padding:12px 14px;border-radius:9px;font-size:13px;line-height:1.5}
+    .status.error{display:block;color:var(--danger);background:#fff0ee}.status.success{display:block;color:var(--success);background:#eaf7f0}.status.info{display:block;color:#285b91;background:#edf5ff}
+    .summary{display:flex;flex-wrap:wrap;gap:12px;margin:18px 0}.summary-item{flex:1;min-width:130px;padding:15px;border:1px solid var(--line);border-radius:11px;background:#fafbfd}
+    .summary-item strong{display:block;font-size:24px}.summary-item span{color:var(--muted);font-size:12px}.table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px}
+    table{width:100%;border-collapse:collapse;font-size:12px;white-space:nowrap}th,td{padding:11px 12px;text-align:left;border-bottom:1px solid var(--line)}th{background:#f5f7fa;color:#455166}tr:last-child td{border-bottom:0}
+    footer{text-align:center;color:var(--muted);font-size:12px;padding:20px}#printArea{display:none}
+    @media print{@page{size:auto;margin:8mm}body{background:white;color:black}header,main,footer{display:none!important}#printArea{display:block!important}
+      .print-label{width:100%;min-height:125mm;padding:5mm;font-family:Arial,sans-serif;break-after:page;page-break-after:always}
+      .print-label:last-child{break-after:auto;page-break-after:auto}.label-table{width:100%;border-collapse:collapse;white-space:normal}
+      .label-table td{border:0;padding:5px;vertical-align:middle;font-size:10pt}.label-heading{border-bottom:1px solid black!important;font-size:11pt!important;font-weight:bold}
+      .part-number{font-size:16pt!important;font-weight:bold;text-decoration:underline}.qr-image{width:105px;height:105px}
+      .card-number{font-size:15pt!important;font-weight:bold;text-decoration:underline}}
+    @media(max-width:600px){main{margin-top:25px}.panel{padding:18px}.actions button{width:100%}}
+  </style>
+</head>
+<body>
+  <header><div class="brand"><div class="brand-mark">⌗</div><div>HEILOS QR STUDIO<small>SMART LABEL GENERATION</small></div></div></header>
+  <main>
+    <section class="intro"><h1>Excel to QR Code Printer</h1><p>Convert spreadsheet records into QR-coded inventory labels, preview your data, and print your labels.</p></section>
+    <section class="panel">
+      <h2>Upload Excel File</h2><p class="hint">Select an Excel workbook (.xlsx or .xls). The first worksheet is used. The first row is treated as the column header.</p>
+      <div class="upload-area"><strong>Select your spreadsheet</strong><input type="file" id="excelFile" accept=".xlsx,.xls"></div>
+      <div class="actions"><button class="primary" id="processButton" type="button">Process Excel File</button><button class="secondary" id="printButton" type="button" disabled>Print QR Labels</button><button class="secondary" id="resetButton" type="button">Reset</button></div>
+      <div id="status" class="status" role="status" aria-live="polite"></div>
+    </section>
+    <section class="panel" id="previewPanel" hidden>
+      <h2>Import Summary</h2><p class="hint">Review the imported records before printing.</p>
+      <div class="summary"><div class="summary-item"><strong id="recordCount">0</strong><span>Records imported</span></div><div class="summary-item"><strong id="labelCount">0</strong><span>QR labels prepared</span></div></div>
+      <h2>Data Preview</h2><p class="hint">Showing up to the first 10 records.</p>
+      <div class="table-wrap"><table><thead id="previewHead"></thead><tbody id="previewBody"></tbody></table></div>
+    </section>
+  </main>
+  <footer>HEILOS QR Studio · Built by the HEILOS project team</footer>
+  <div id="printArea"></div>
+  <script>
+    "use strict";
+    const COLUMN_NAMES=["Project","Stock","Card Type","MDB Part No","Card No","Date Code","Expiry Date","Quantity","Manufacturer","Service No","Service Date"];
+    const excelFile=document.getElementById("excelFile"),processButton=document.getElementById("processButton"),printButton=document.getElementById("printButton"),resetButton=document.getElementById("resetButton"),statusBox=document.getElementById("status"),previewPanel=document.getElementById("previewPanel"),printArea=document.getElementById("printArea");
+    let importedRows=[];
+    function showStatus(message,type){statusBox.textContent=message;statusBox.className="status "+type}
+    function clearStatus(){statusBox.textContent="";statusBox.className="status"}
+    function escapeHTML(value){return String(value??"").replace(/[&<>"']/g,character=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[character]))}
+    function formatDate(date){const day=String(date.getDate()).padStart(2,"0"),month=String(date.getMonth()+1).padStart(2,"0");return `${day}-${month}-${date.getFullYear()}`}
+    function getCell(row,index){const value=row[index];return value===undefined||value===null?"":String(value).trim()}
+    function renderPreview(rows){
+      document.getElementById("previewHead").innerHTML="<tr>"+COLUMN_NAMES.map(name=>`<th>${escapeHTML(name)}</th>`).join("")+"</tr>";
+      document.getElementById("previewBody").innerHTML=rows.slice(0,10).map(row=>"<tr>"+COLUMN_NAMES.map((_,i)=>`<td>${escapeHTML(getCell(row,i))}</td>`).join("")+"</tr>").join("");
+      document.getElementById("recordCount").textContent=rows.length;document.getElementById("labelCount").textContent=rows.length;previewPanel.hidden=false;
+    }
+    function buildQRData(row){return COLUMN_NAMES.map((_,i)=>getCell(row,i)).join(",")}
+    function createLabel(row,index,printingDate){
+      const v=COLUMN_NAMES.map((_,i)=>escapeHTML(getCell(row,i)));
+      const [proj,stock,cardType,partNo,cardNo,dateCode,expiryDate,qty,manufacturer,serviceNo,serviceDate]=v;
+      const canvas=document.createElement("canvas");
+      new QRious({element:canvas,value:buildQRData(row),size:180,level:"H"});
+      return `<section class="print-label"><table class="label-table">
+        <tr><td class="label-heading" style="text-align:center;">HEILOS QR STUDIO</td><td class="label-heading" style="text-align:center;">${proj} : ${stock}</td></tr>
+        <tr><td>MDB PARTNO :</td><td style="text-align:right;">TYPE : <b>${cardType}</b></td></tr>
+        <tr><td colspan="2" class="part-number">${partNo}</td></tr><tr><td colspan="2">MFR : <b>${manufacturer}</b></td></tr>
+        <tr><td><img class="qr-image" src="${canvas.toDataURL("image/png")}" alt="QR code for record ${index+1}"></td><td><table class="label-table">
+        <tr><td>QTY : <b>${qty}</b></td></tr><tr><td>DATE CODE : <b>${dateCode}</b></td></tr><tr><td>EXP DATE : <b>${expiryDate}</b></td></tr><tr><td class="card-number">CARDEX: ${cardNo}</td></tr>
+        </table></td></tr><tr><td colspan="2">SRV No : <b>${serviceNo}</b> &nbsp;&nbsp; DATE : <b>${serviceDate}</b> &nbsp;&nbsp; ${printingDate}</td></tr>
+        </table></section>`;
+    }
+    async function processExcelAndPrepare(){
+      clearStatus();const file=excelFile.files[0];if(!file){showStatus("Please select an Excel file first.","error");return}
+      const extension=file.name.split(".").pop().toLowerCase();if(!["xlsx","xls"].includes(extension)){showStatus("Unsupported file type. Please select an .xlsx or .xls file.","error");return}
+      if(typeof XLSX==="undefined"||typeof QRious==="undefined"){showStatus("Required libraries could not be loaded. Check your internet connection and reload the page.","error");return}
+      processButton.disabled=true;printButton.disabled=true;showStatus("Reading your Excel workbook...","info");
+      try{
+        const buffer=await file.arrayBuffer(),workbook=XLSX.read(buffer,{type:"array"});
+        if(!workbook.SheetNames.length)throw new Error("The workbook does not contain a worksheet.");
+        const worksheet=workbook.Sheets[workbook.SheetNames[0]],data=XLSX.utils.sheet_to_json(worksheet,{header:1,defval:"",raw:false});
+        if(data.length<2)throw new Error("No records found. Make sure the first row contains headers and the following rows contain data.");
+        importedRows=data.slice(1).filter(row=>Array.isArray(row)&&row.some(cell=>String(cell??"").trim()!==""));
+        if(!importedRows.length)throw new Error("No non-empty data rows were found.");
+        const printingDate=formatDate(new Date());printArea.innerHTML=importedRows.map((row,index)=>createLabel(row,index,printingDate)).join("");
+        renderPreview(importedRows);printButton.disabled=false;showStatus(`Successfully prepared ${importedRows.length} QR label(s) from "${file.name}". Review the preview and select Print QR Labels.`,"success");
+      }catch(error){console.error("Excel processing error:",error);importedRows=[];printArea.innerHTML="";previewPanel.hidden=true;showStatus(error.message||"Unable to read the Excel file.","error")}
+      finally{processButton.disabled=false}
+    }
+    function printLabels(){if(!importedRows.length||!printArea.children.length){showStatus("Please process an Excel file before printing.","error");return}window.print()}
+    function resetApp(){excelFile.value="";importedRows=[];printArea.innerHTML="";previewPanel.hidden=true;printButton.disabled=true;processButton.disabled=false;clearStatus()}
+    processButton.addEventListener("click",processExcelAndPrepare);printButton.addEventListener("click",printLabels);resetButton.addEventListener("click",resetApp);
+  </script>
+</body>
+</html>
